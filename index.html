@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Feldbuch</title>
+<meta name="claude:search" content="Feldbuch ist eine mobile Web-App für Landwirte. Man zeichnet Ackerflächen auf einer Satellitenkarte ein, die Größe in Hektar wird per GPS-Koordinaten berechnet. Pro Feld werden Fruchtfolge, Betrieb, Ereignisse wie Brunnen und die Navigation zum Feld gespeichert. Ähnlich einer Schlagkartei.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Feldbuch">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+:root{--bg:#f3f5ef;--card:#fff;--tx:#1b2a1e;--mut:#667568;--pri:#2e7d3a;--prit:#fff;--ln:#dde3d8;--warn:#b45309;--wbg:#fff4e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111812;--card:#1b251d;--tx:#e8efe6;--mut:#93a396;--pri:#4caf5b;--prit:#08210d;--ln:#2c3a2f;--warn:#fbbf24;--wbg:#3a2e12}}
+:root[data-theme="dark"]{--bg:#111812;--card:#1b251d;--tx:#e8efe6;--mut:#93a396;--pri:#4caf5b;--prit:#08210d;--ln:#2c3a2f;--warn:#fbbf24;--wbg:#3a2e12}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;display:flex;flex-direction:column}
+#main{flex:1;position:relative;min-height:0;overflow:hidden}
+#vmap,#map{position:absolute;inset:0}
+#vlist{position:absolute;inset:0;overflow:auto;padding:16px 14px 24px}
+h1{font-size:26px;margin:4px 2px 12px}
+.leaflet-pane,.leaflet-tile,.leaflet-layer,.leaflet-pane>svg,.leaflet-pane>canvas{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;position:relative;background:#27352a;touch-action:none;-webkit-tap-highlight-color:transparent}
+.leaflet-tile{user-select:none;-webkit-user-drag:none;visibility:hidden}.leaflet-tile-loaded{visibility:inherit}
+.leaflet-container img.leaflet-tile{max-width:none!important}
+.leaflet-container .leaflet-overlay-pane svg{max-width:none!important;max-height:none!important}
+.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-tooltip-pane{z-index:650}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-tile{transition:none}
+.leaflet-interactive{cursor:pointer}
+.leaflet-tooltip{position:absolute;pointer-events:none;white-space:nowrap;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
+.btn{border:0;border-radius:14px;padding:12px 16px;font:600 15px inherit;font-family:inherit;background:var(--card);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.22);cursor:pointer}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--pri);color:var(--prit)}
+.btn.rnd{width:48px;height:48px;padding:0;border-radius:50%;font-size:20px}
+.btn.sm{padding:8px 12px;font-size:14px;box-shadow:none;border:1px solid var(--ln)}
+.btn.dng{color:#c0392b}
+#fabs{position:absolute;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-between;align-items:center;z-index:500;pointer-events:none}
+#fabs .btn{pointer-events:auto}
+#dbar{position:absolute;left:10px;right:10px;bottom:12px;z-index:500;background:var(--card);border-radius:18px;padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#dbar b{font-size:20px}#dbar .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}#dbar .row .btn{flex:1;box-shadow:none;border:1px solid var(--ln);padding:10px 8px;font-size:14px}
+.att{position:absolute;right:6px;top:6px;z-index:450;font-size:10px;color:#fff;opacity:.8;text-shadow:0 0 3px #000}
+#tabs{display:flex;background:var(--card);border-top:1px solid var(--ln)}
+#tabs button{flex:1;border:0;background:none;color:var(--mut);padding:12px 0 10px;font:600 14px inherit;font-family:inherit}
+#tabs button.on{color:var(--pri)}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.4);transform:translateY(105%);transition:transform .28s;z-index:800;padding:16px 14px 28px}
+#sheet.open{transform:none}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;border:1px solid var(--ln)}
+.fc{display:flex;gap:12px;align-items:center;cursor:pointer}
+.dot{width:14px;height:44px;border-radius:7px;flex:none}
+.big{font-size:30px;font-weight:700;color:var(--pri)}
+.mut{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:10px 12px}
+.stat span{display:block;font-size:12px;color:var(--mut)}.stat b{font-size:17px}
+input,select{width:100%;font:16px inherit;font-family:inherit;padding:11px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--card);color:var(--tx);margin:4px 0}
+h3{margin:18px 2px 8px;font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.warn{background:var(--wbg);color:var(--warn);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;font-weight:600}
+.it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--ln)}
+.it:last-child{border:0}.x{border:0;background:none;color:var(--mut);font-size:18px;padding:4px 8px}
+.row2{display:flex;gap:8px}.row2>*{flex:1}
+a.btn{text-decoration:none;display:inline-block;text-align:center}
+.ph{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="main">
+ <section id="vmap">
+  <div id="map"></div>
+  <div class="att">Bilder © Esri</div>
+  <div id="fabs"><button class="btn pri" id="bdraw">✏️ Fläche einzeichnen</button><button class="btn rnd" id="bloc" aria-label="Mein Standort">◎</button></div>
+  <div id="dbar" hidden>
+   <div><b id="dha">0,00 ha</b> <span class="mut" id="dn">Tippe die Eckpunkte an</span></div>
+   <div class="row"><button class="btn" id="bundo">↩︎ Zurück</button><button class="btn" id="bgps">📍 Hier</button><button class="btn" id="bcan">✕</button><button class="btn pri" id="bok" style="border:0">Fertig ✓</button></div>
+  </div>
+ </section>
+ <section id="vlist" hidden>
+  <h1>🌾 Meine Felder</h1>
+  <input id="q" placeholder="Suchen: Name, Betrieb, Frucht" oninput="renderList()">
+  <div id="list"></div>
+  <h3>Sicherung</h3>
+  <div class="card"><div class="mut">Daten liegen nur auf diesem Gerät. Sicherung kopieren und woanders ablegen.</div>
+  <div class="row2" style="margin:8px 0"><button class="btn sm" onclick="bk()">Sicherung erzeugen</button><button class="btn sm" onclick="rs()">Aus Text laden</button></div>
+  <input id="bkt" placeholder="Sicherungstext"></div>
+ </section>
+ <div id="sheet"></div>
+</div>
+<nav id="tabs"><button data-t="vmap" class="on">🗺️ Karte</button><button data-t="vlist">🌾 Felder</button></nav>
+</div>
+<script>
+var S={fields:[]},cur=null,drawing=false,dp=[],delArm=false,here=null;
+try{var r=localStorage.getItem('feldbuch1');if(r)S=JSON.parse(r)}catch(e){}
+function save(){try{localStorage.setItem('feldbuch1',JSON.stringify(S))}catch(e){}}
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function area(p){if(p.length<3)return 0;var R=6371008.8,l=p.reduce(function(a,b){return a+b[0]},0)/p.length*Math.PI/180;var q=p.map(function(a){return[a[1]*Math.PI/180*R*Math.cos(l),a[0]*Math.PI/180*R]});var s=0;for(var i=0;i<q.length;i++){var j=(i+1)%q.length;s+=q[i][0]*q[j][1]-q[j][0]*q[i][1]}return Math.abs(s/2)}
+function ha(m){return(m/10000).toFixed(2).replace('.',',')+' ha'}
+function ctr(p){var n=p.length;return[p.reduce(function(a,b){return a+b[0]},0)/n,p.reduce(function(a,b){return a+b[1]},0)/n]}
+function col(c){if(!c)return'#8a9a8c';var h=0;for(var i=0;i<c.length;i++)h=(h*31+c.toLowerCase().charCodeAt(i))%360;return'hsl('+h+',65%,48%)'}
+function get(id){return S.fields.filter(function(f){return f.id===id})[0]}
+function last(f){return(f.hist||[]).slice().sort(function(a,b){return b.y-a.y})[0]}
+var map=L.map('map',{zoomControl:false,attributionControl:false,fadeAnimation:false}).setView([51.1,10.4],6);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
+var FL=L.layerGroup().addTo(map),DL=L.layerGroup().addTo(map);
+function drawAll(fit){FL.clearLayers();var b=[];S.fields.forEach(function(f){var l=last(f);L.polygon(f.pts,{color:'#fff',weight:2,fillColor:col(l&&l.c),fillOpacity:.4}).on('click',function(){if(!drawing)openField(f.id)}).bindTooltip(f.name+' · '+ha(f.m2),{permanent:true,direction:'center'}).addTo(FL);(f.ev||[]).forEach(function(e){L.circleMarker([e.lat,e.lng],{radius:7,color:'#fff',weight:2,fillColor:'#e8590c',fillOpacity:1}).bindTooltip(e.t+(e.n?': '+e.n:'')).addTo(FL)});f.pts.forEach(function(p){b.push(p)})});if(fit&&b.length)map.fitBounds(b,{padding:[40,40],maxZoom:17})}
+function drawPrev(){DL.clearLayers();if(dp.length>1)L.polygon(dp,{color:'#ffd43b',weight:3,fillColor:'#ffd43b',fillOpacity:.25}).addTo(DL);dp.forEach(function(p,i){L.circleMarker(p,{radius:i===dp.length-1?8:6,color:'#fff',weight:2,fillColor:'#ffd43b',fillOpacity:1}).addTo(DL)});$('#dha').textContent=ha(area(dp));$('#dn').textContent=dp.length+' Punkte'+(dp.length<3?' · mind. 3 nötig':'')}
+function startDraw(){closeSheet();drawing=true;dp=[];$('#fabs').hidden=true;$('#dbar').hidden=false;drawPrev()}
+function stopDraw(){drawing=false;dp=[];DL.clearLayers();$('#fabs').hidden=false;$('#dbar').hidden=true}
+map.on('click',function(e){if(drawing){dp.push([e.latlng.lat,e.latlng.lng]);drawPrev()}});
+$('#bdraw').onclick=startDraw;$('#bcan').onclick=stopDraw;
+$('#bundo').onclick=function(){dp.pop();drawPrev()};
+function gps(cb,err){if(!navigator.geolocation){err&&err('Kein GPS verfügbar');return}navigator.geolocation.getCurrentPosition(function(p){cb(p.coords.latitude,p.coords.longitude)},function(){err&&err('Standort nicht erlaubt oder nicht verfügbar')},{enableHighAccuracy:true,timeout:15000})}
+$('#bgps').onclick=function(){$('#dn').textContent='Suche GPS …';gps(function(a,b){dp.push([a,b]);map.setView([a,b],18);drawPrev()},function(m){$('#dn').textContent=m})};
+$('#bloc').onclick=function(){gps(function(a,b){map.setView([a,b],17);if(here)map.removeLayer(here);here=L.circleMarker([a,b],{radius:8,color:'#fff',weight:3,fillColor:'#1c7ed6',fillOpacity:1}).addTo(map)},function(m){alert&&0})};
+$('#bok').onclick=function(){if(dp.length<3){$('#dn').textContent='Mindestens 3 Punkte setzen';return}var pts=dp.slice(),m=area(pts);stopDraw();newForm(pts,m)};
+function sheet(h){$('#sheet').innerHTML=h;$('#sheet').classList.add('open');$('#sheet').scrollTop=0}
+function closeSheet(){$('#sheet').classList.remove('open');cur=null;delArm=false}
+function dl(){var c={},o={};['Mais','Weizen','Gerste','Roggen','Raps','Kartoffeln','Zuckerrüben','Gras','Sonnenblumen','Soja','Brache'].forEach(function(x){c[x]=1});S.fields.forEach(function(f){(f.hist||[]).forEach(function(h){if(h.c)c[h.c]=1;if(h.o)o[h.o]=1})});return'<datalist id="cl">'+Object.keys(c).map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist><datalist id="ol">'+Object.keys(o).map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist>'}
+function newForm(pts,m){window._np={pts:pts,m:m};sheet('<div class="ph"><h2 style="margin:0">Neues Feld</h2><button class="x" onclick="closeSheet();drawAll()">✕</button></div><div class="big" style="margin:6px 0">'+ha(m)+'</div><div class="mut">'+Math.round(m).toLocaleString('de-DE')+' m² · '+pts.length+' Eckpunkte</div>'+dl()+'<input id="nn" placeholder="Name, z. B. Hinterm Hof"><input id="no" list="ol" placeholder="Betrieb (bewirtschaftet aktuell)"><div class="row2"><input id="nc" list="cl" placeholder="Frucht"><input id="ny" type="number" value="'+new Date().getFullYear()+'"></div><button class="btn pri" style="width:100%;margin-top:10px" onclick="saveNew()">Feld speichern</button>')}
+function saveNew(){var n=$('#nn').value.trim()||'Feld '+(S.fields.length+1),c=$('#nc').value.trim(),o=$('#no').value.trim(),y=parseInt($('#ny').value)||new Date().getFullYear();var f={id:'f'+Date.now(),name:n,pts:_np.pts,m2:_np.m,next:'',hist:(c||o)?[{y:y,c:c,o:o}]:[],ev:[]};S.fields.push(f);save();drawAll();renderList();openField(f.id)}
+function openField(id){cur=id;var f=get(id);if(!f)return;var l=last(f),c=ctr(f.pts),h=(f.hist||[]).slice().sort(function(a,b){return b.y-a.y}),w='';
+if(f.next&&l&&l.c&&f.next.toLowerCase()===l.c.toLowerCase())w='<div class="warn">⚠️ '+esc(f.next)+' nach '+esc(l.c)+': gleiche Frucht zwei Jahre in Folge (Selbstunverträglichkeit, Krankheitsdruck)</div>';
+else if(h.length>1&&h[0].c&&h[0].c.toLowerCase()===(h[1].c||'').toLowerCase())w='<div class="warn">⚠️ '+esc(h[0].c)+' stand schon '+h[1].y+' und '+h[0].y+' darauf</div>';
+sheet('<div class="ph"><input value="'+esc(f.name)+'" onchange="ren(this.value)" style="font-size:22px;font-weight:700;border:0;background:none;padding:4px 0"><button class="x" onclick="closeSheet()">✕</button></div>'+dl()+
+'<div class="grid"><div class="stat"><span>Fläche</span><b>'+ha(f.m2)+'</b></div><div class="stat"><span>Quadratmeter</span><b>'+Math.round(f.m2).toLocaleString('de-DE')+'</b></div><div class="stat"><span>Zuletzt drauf</span><b>'+esc(l&&l.c||'–')+(l?' ('+l.y+')':'')+'</b></div><div class="stat"><span>Betrieb zuletzt</span><b>'+esc(l&&l.o||'–')+'</b></div></div>'+
+'<div class="row2" style="margin-top:10px"><a class="btn pri" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr='+c[0]+','+c[1]+'&dirflg=d">🧭 Hinfahren</a><a class="btn" style="border:1px solid var(--ln);box-shadow:none" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+c[0]+','+c[1]+'">Google Maps</a></div><button class="btn sm" style="width:100%;margin-top:8px" onclick="show()">Auf Karte zeigen</button>'+
+'<h3>Nächste Frucht</h3><input list="cl" value="'+esc(f.next)+'" placeholder="Geplant, z. B. Mais" onchange="setNext(this.value)">'+w+
+'<h3>Fruchtfolge &amp; Betriebe</h3><div class="card">'+(h.length?h.map(function(e){var i=f.hist.indexOf(e);return'<div class="it"><div><b>'+e.y+'</b> · '+esc(e.c||'–')+'<div class="mut">'+esc(e.o||'Betrieb unbekannt')+'</div></div><button class="x" onclick="delH('+i+')">✕</button></div>'}).join(''):'<div class="mut">Noch kein Eintrag</div>')+'</div><div class="card"><div class="row2"><input id="hy" type="number" value="'+new Date().getFullYear()+'"><input id="hc" list="cl" placeholder="Frucht"></div><input id="ho" list="ol" placeholder="Betrieb"><button class="btn sm" style="width:100%" onclick="addH()">+ Eintrag hinzufügen</button></div>'+
+'<h3>Ereignisse auf dem Feld</h3><div class="card">'+((f.ev||[]).length?f.ev.map(function(e,i){return'<div class="it"><div>'+esc(e.t)+(e.n?': '+esc(e.n):'')+'</div><button class="x" onclick="delE('+i+')">✕</button></div>'}).join(''):'<div class="mut">Brunnen, Drainage, Steine, Wildschaden …</div>')+'</div><div class="card"><select id="et"><option>Brunnen</option><option>Drainage</option><option>Steine</option><option>Staunässe</option><option>Wildschaden</option><option>Hindernis</option><option>Sonstiges</option></select><input id="en" placeholder="Notiz (optional)"><div class="row2"><button class="btn sm" onclick="addE(1)">📍 Mein Standort</button><button class="btn sm" onclick="addE(0)">Feldmitte</button></div></div>'+
+'<button class="btn sm dng" style="width:100%;margin-top:14px" onclick="delF()">'+(delArm?'Wirklich löschen? Nochmal tippen':'Feld löschen')+'</button>')}
+function ren(v){var f=get(cur);f.name=v.trim()||f.name;save();drawAll();renderList()}
+function setNext(v){get(cur).next=v.trim();save();openField(cur);renderList()}
+function addH(){var f=get(cur);f.hist=f.hist||[];f.hist.push({y:parseInt($('#hy').value)||new Date().getFullYear(),c:$('#hc').value.trim(),o:$('#ho').value.trim()});save();drawAll();renderList();openField(cur)}
+function delH(i){get(cur).hist.splice(i,1);save();drawAll();renderList();openField(cur)}
+function addE(g){var f=get(cur),t=$('#et').value,n=$('#en').value.trim(),c=ctr(f.pts);function put(a,b){f.ev=f.ev||[];f.ev.push({t:t,n:n,lat:a,lng:b});save();drawAll();openField(cur)}if(g)gps(put,function(){put(c[0],c[1])});else put(c[0],c[1])}
+function delE(i){get(cur).ev.splice(i,1);save();drawAll();openField(cur)}
+function delF(){if(!delArm){delArm=true;openField(cur);return}S.fields=S.fields.filter(function(f){return f.id!==cur});save();closeSheet();drawAll();renderList()}
+function show(){var f=get(cur);tab('vmap');closeSheet();map.fitBounds(f.pts,{padding:[60,60],maxZoom:18})}
+function renderList(){var q=($('#q').value||'').toLowerCase(),fs=S.fields.slice().sort(function(a,b){return a.name.localeCompare(b.name)}).filter(function(f){var l=last(f)||{};return(f.name+' '+(l.c||'')+' '+(l.o||'')).toLowerCase().indexOf(q)>-1});
+$('#list').innerHTML=fs.length?fs.map(function(f){var l=last(f);return'<div class="card fc" onclick="openField(\''+f.id+'\')"><div class="dot" style="background:'+col(l&&l.c)+'"></div><div style="flex:1"><b>'+esc(f.name)+'</b><div class="mut">'+(l?esc(l.c||'–')+' ('+l.y+') · '+esc(l.o||'kein Betrieb'):'Noch keine Frucht')+(f.next?' → '+esc(f.next):'')+'</div></div><b style="color:var(--pri)">'+ha(f.m2)+'</b></div>'}).join(''):'<div class="card mut">'+(S.fields.length?'Nichts gefunden.':'Noch keine Felder. Wechsle zur Karte und tippe auf „Fläche einzeichnen“.')+'</div>'}
+function bk(){$('#bkt').value=JSON.stringify(S);$('#bkt').select();try{navigator.clipboard.writeText($('#bkt').value)}catch(e){}}
+function rs(){try{var d=JSON.parse($('#bkt').value);if(d&&d.fields){S=d;save();drawAll(1);renderList()}}catch(e){$('#bkt').value='';$('#bkt').placeholder='Ungültiger Text'}}
+function tab(t){document.querySelectorAll('#main>section').forEach(function(s){s.hidden=s.id!==t});document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});if(t==='vmap')setTimeout(function(){map.invalidateSize()},50)}
+document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){closeSheet();if(drawing)stopDraw();tab(b.dataset.t)}});
+drawAll(1);renderList();
+</script>
+</body>
+</html>
